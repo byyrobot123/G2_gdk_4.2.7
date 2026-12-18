@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.venv/
+venv/
+.DS_Store
+python3.*.log*
+python3.*.INFO
+python3.*.WARNING
+python3.*.ERROR
+*.log
