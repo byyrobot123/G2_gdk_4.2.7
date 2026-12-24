@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""G2 机器人运动控制与状态读取二次封装（适配 Agibot GDK 4.2.7）。
+"""G2 机器人运动控制与状态读取二次封装。
 
-升级亮点（对比 GDK 2.x）：
+功能概览：
 1. 接入进程级 `GDKHandle`，与 `G2Camera` / `G2TF` / `G2Slam` 同进程安全共存，支持 `with` 上下文管理。
-2. 原生支持 GDK 4.2.7 新增的 `op3_maier`（OmniPicker 3）夹爪，修复 2.x 中重复限位覆盖、单侧未接夹爪报错的问题。
-3. `move_hand_joint()` 默认改用 GDK 4.2.7 的 `move_end_effector_joint()`，解决 2.x 中 `move_ee_pos` 在手臂运动后不动作的问题，且单侧控制不再强依赖对侧夹爪在线。
-4. 修复 2.x 伺服插值中的已知缺陷：单步插值 `t=0` 不到位、`time.sleep` 控频漂移、纯旋转单帧跳变、底层非零错误码被吞。
-5. 补全 GDK 4.2.7 新增接口：`get_joint_limits()`、`get_motion_control_status()`、`get_end_force_state()`、`clear_hal_error()`、`clear_motion_control_error()`、`set_control_mode()`、`get/set_tcp_transform()`、`get/set_payload()`、`get/set_collision_detection_config()`、`get/set_joint_impedance()`、`get/set_cartesian_impedance()`、`motion_plan_request()`，以及 `move_ee_pose` 全部 12 种含腰部联合控制组。
+2. 支持单侧或双侧夹爪/灵巧手（`omnipicker` / `op3_maier` / `dahuan` / `ctek90d` / `o10_t2` / `o12_t2`），默认通过 `move_end_effector_joint()` 控制。
+3. 提供点位控制与 50Hz 稳定控频伺服插值（支持单步/多步线性与球面旋转插值、12 种含腰部联合控制组）。
+4. 涵盖常用运控接口：`get_joint_limits()`、`get_motion_control_status()`、`get_end_force_state()`、`clear_hal_error()`、`clear_motion_control_error()`、`set_control_mode()`、`get/set_tcp_transform()`、`get/set_payload()`、`get/set_collision_detection_config()`、`get/set_joint_impedance()`、`get/set_cartesian_impedance()`、`motion_plan_request()`。
 """
 
 from __future__ import annotations
@@ -72,7 +71,7 @@ class G2Robot:
     RIGHT_ARM_JOINT_ORDER = [f"idx6{i}_arm_r_joint{i}" for i in range(1, 8)]
     ARM_JOINT_ORDER = LEFT_ARM_JOINT_ORDER + RIGHT_ARM_JOINT_ORDER
 
-    # 末端执行器配置（含 GDK 4.2.7 新增 op3_maier / omnipicker3）
+    # 末端执行器关节数配置
     EE_TYPE_JOINT_NUM: Dict[str, int] = {
         "omnipicker": 1,
         "op3_maier": 1,
@@ -179,7 +178,7 @@ class G2Robot:
         },
     }
 
-    # GDK 4.2.7 全部 12 种末端位姿控制组
+    # 全部 12 种末端位姿控制组
     EE_CONTROL_GROUP_MAP: Dict[str, agibot_gdk.EndEffectorControlGroup] = {
         "left_arm": agibot_gdk.EndEffectorControlGroup.kLeftArm,
         "right_arm": agibot_gdk.EndEffectorControlGroup.kRightArm,
@@ -225,7 +224,7 @@ class G2Robot:
             raise RuntimeError("G2Robot 实例已释放，请重新创建实例")
 
     def _refresh_dynamic_joint_limits(self) -> None:
-        """用 GDK 4.2.7 `get_joint_limits()` 刷新已知身体/头/臂关节限位（跳过夹爪，避免 URDF 偏差）。"""
+        """用实机 `get_joint_limits()` 刷新已知身体/头/臂关节限位（跳过夹爪，避免 URDF 偏差）。"""
         try:
             raw = self._robot.get_joint_limits()
         except Exception:
@@ -291,14 +290,14 @@ class G2Robot:
     # ===================== 3. 状态读取接口 =====================
 
     def get_joint_limits(self) -> Dict[str, Any]:
-        """[GDK 4.2.7 新增] 获取实机当前上报的全部关节限位。"""
+        """获取实机当前上报的全部关节限位。"""
         self._check_alive()
         return self._robot.get_joint_limits()
 
     def get_joint_states(
         self, group: str = "all", field: str = "motor_position"
     ) -> Union[List[float], Dict[str, Any]]:
-        """获取关节状态（兼容 2.x 全部 `group` 与 `field` 选项）。
+        """获取关节状态。
 
         group: `'all'` / `'head'` / `'waist'` / `'arm'` / `'left_arm'` / `'right_arm'` / `'detail'`
         field: `'motor_position'` / `'motor_velocity'` / `'motor_effort'` / `'motor_torque'`
@@ -367,7 +366,7 @@ class G2Robot:
         return {"left": left_vals, "right": right_vals}
 
     def get_end_force_state(self) -> Dict[str, Any]:
-        """[GDK 4.2.7 新增] 获取末端触觉 / 六维力传感器状态字典。"""
+        """获取末端触觉 / 六维力传感器状态字典。"""
         self._check_alive()
         return self._robot.get_end_force_state()
 
@@ -439,7 +438,7 @@ class G2Robot:
         return extract(side)
 
     def get_motion_control_status(self) -> Dict[str, Any]:
-        """[GDK 4.2.7 新增] 获取完整运动控制状态（含错误码、控制模式、碰撞对与末端外力扰动）。"""
+        """获取完整运动控制状态（含错误码、控制模式、碰撞对与末端外力扰动）。"""
         self._check_alive()
         st = self._robot.get_motion_control_status()
         return {
@@ -522,25 +521,25 @@ class G2Robot:
         keys = default_keys if attr_list is None else attr_list
         return {k: getattr(st, k) for k in keys}
 
-    # ===================== 4. 故障清除与运控参数配置（GDK 4.2.7 新增） =====================
+    # ===================== 4. 故障清除与运控参数配置 =====================
 
     def clear_hal_error(self) -> int:
-        """[GDK 4.2.7 新增] 清除硬件抽象层（HAL）错误。"""
+        """清除硬件抽象层（HAL）错误。"""
         self._check_alive()
         return int(self._robot.clear_hal_error())
 
     def clear_motion_control_error(self) -> int:
-        """[GDK 4.2.7 新增] 清除运控错误。"""
+        """清除运控错误。"""
         self._check_alive()
         return int(self._robot.clear_motion_control_error())
 
     def set_control_mode(self, control_mode: int) -> int:
-        """[GDK 4.2.7 新增] 切换运控模式。"""
+        """切换运控模式。"""
         self._check_alive()
         return int(self._robot.set_control_mode(int(control_mode)))
 
     def get_tcp_transform(self) -> Dict[str, Dict[str, List[float]]]:
-        """[GDK 4.2.7 新增] 读取左右臂当前 TCP 工具偏移（位置 m + ZYX 欧拉角 rad）。"""
+        """读取左右臂当前 TCP 工具偏移（位置 m + ZYX 欧拉角 rad）。"""
         self._check_alive()
         t = self._robot.get_tcp_transform()
         return {
@@ -561,7 +560,7 @@ class G2Robot:
         right_pos: Optional[Sequence[float]] = None,
         right_euler_zyx: Optional[Sequence[float]] = None,
     ) -> int:
-        """[GDK 4.2.7 新增] 设置左右臂 TCP 偏移（未传的一侧保留原值）。"""
+        """设置左右臂 TCP 偏移（未传的一侧保留原值）。"""
         self._check_alive()
         tf = self._robot.get_tcp_transform()
         if left_pos is not None:
@@ -575,7 +574,7 @@ class G2Robot:
         return int(self._robot.set_tcp_transform(tf))
 
     def get_payload(self) -> Dict[str, Dict[str, Any]]:
-        """[GDK 4.2.7 新增] 获取左右臂当前负载参数（质量、质心、惯量）。"""
+        """获取左右臂当前负载参数（质量、质心、惯量）。"""
         self._check_alive()
         p = self._robot.get_payload()
         return {
@@ -600,7 +599,7 @@ class G2Robot:
         right_com: Optional[Sequence[float]] = None,
         right_inertia: Optional[Sequence[float]] = None,
     ) -> int:
-        """[GDK 4.2.7 新增] 设置左右臂负载参数（未传字段保留当前值）。"""
+        """设置左右臂负载参数（未传字段保留当前值）。"""
         self._check_alive()
         p = self._robot.get_payload()
         if left_mass is not None:
@@ -618,7 +617,7 @@ class G2Robot:
         return int(self._robot.set_payload(p))
 
     def get_collision_detection_config(self) -> Dict[str, Any]:
-        """[GDK 4.2.7 新增] 读取碰撞检测配置。"""
+        """读取碰撞检测配置。"""
         self._check_alive()
         cfg = self._robot.get_collision_detection_config()
         return {
@@ -633,7 +632,7 @@ class G2Robot:
         sensitivity: Optional[int] = None,
         checkout_timeout_ms: Optional[int] = None,
     ) -> int:
-        """[GDK 4.2.7 新增] 修改碰撞检测开关与灵敏度。"""
+        """修改碰撞检测开关与灵敏度。"""
         self._check_alive()
         cfg = self._robot.get_collision_detection_config()
         cfg.is_enabled = bool(is_enabled)
@@ -644,7 +643,7 @@ class G2Robot:
         return int(self._robot.set_collision_detection_config(cfg))
 
     def get_joint_impedance(self) -> List[Dict[str, float]]:
-        """[GDK 4.2.7 新增] 读取当前关节阻抗参数列表。"""
+        """读取当前关节阻抗参数列表。"""
         self._check_alive()
         return [
             {"kp": float(i.kp), "kv": float(i.kv), "ki": float(i.ki)}
@@ -652,7 +651,7 @@ class G2Robot:
         ]
 
     def get_cartesian_impedance(self) -> List[Dict[str, float]]:
-        """[GDK 4.2.7 新增] 读取当前笛卡尔阻抗参数列表。"""
+        """读取当前笛卡尔阻抗参数列表。"""
         self._check_alive()
         return [
             {"kp": float(i.kp), "kv": float(i.kv), "ki": float(i.ki)}
@@ -666,7 +665,7 @@ class G2Robot:
         move_type: str = "INTERP_JOINT_SPACE",
         **kwargs,
     ):
-        """[GDK 4.2.7 新增] 透传底层 `motion_plan_request`（支持关节/笛卡尔空间避障规划）。"""
+        """透传底层 `motion_plan_request`（支持关节/笛卡尔空间避障规划）。"""
         self._check_alive()
         return self._robot.motion_plan_request(
             robot_actions, robot_link=robot_link, move_type=move_type, **kwargs
@@ -828,11 +827,11 @@ class G2Robot:
         velocity: Union[float, Sequence[float]] = 1.0,
         use_gdk4_api: bool = True,
     ) -> str:
-        """末端夹爪 / 灵巧手控制（支持单左、单右、双手；兼容 2.x 调用方式）。
+        """末端夹爪 / 灵巧手控制（支持单左、单右、双手）。
 
-        改进：
-        - 仅校验需要控制的那一侧型号（不再因为对侧未插夹爪而报错）。
-        - 默认使用 GDK 4.2.7 `move_end_effector_joint()`，避免 2.x `move_ee_pos()` 的状态冲突。
+        说明：
+        - 仅校验需要控制的那一侧型号，单侧安装夹爪时也可独立控制。
+        - 默认调用 `move_end_effector_joint()`；将 `use_gdk4_api=False` 时改走 `move_ee_pos()`。
         """
         self._check_alive()
         if left_position is None and right_position is None:
@@ -848,7 +847,7 @@ class G2Robot:
                 logs.append(self.move_end_effector_joint("right", right_position, velocity))
             return " ; ".join(logs)
 
-        # 兼容旧版 move_ee_pos 路径
+        # 可选 move_ee_pos 路径
         def build_req(group_str: str, typ: str, pose: List[float]):
             req = agibot_gdk.JointStates()
             req.group = group_str
@@ -1146,9 +1145,9 @@ class G2Robot:
     ) -> str:
         """末端 7D 位姿 `[x,y,z,qx,qy,qz,qw]` 50Hz 伺服控制。
 
-        改进（对比 2.x）：
-        - 新增 `max_rot_step_deg`（默认 1.0°/帧），避免纯原地旋转时单帧跳变。
-        - 新增 `group_override`（支持全部 12 种 `EE_CONTROL_GROUP_MAP`，含腰部联动全身规划）。
+        说明：
+        - `max_rot_step_deg`（默认 1.0°/帧）限制单帧最大旋转步长，避免纯原地旋转跳变。
+        - `group_override` 支持全部 12 种 `EE_CONTROL_GROUP_MAP`（含腰部联动全身规划）。
         - 使用 `time.monotonic()` 稳定控频。
         """
         self._check_alive()

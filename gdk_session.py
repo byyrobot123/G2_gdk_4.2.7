@@ -1,11 +1,8 @@
-"""进程级 GDK 4.2.7 会话管理，确保同进程多模块共存时只初始化一次、退出时统一释放。
+"""进程级 GDK 会话管理，确保同进程多模块共存时只初始化一次、退出时统一释放。
 
 说明：
-- 早期 GDK 2.x 封装中，`G2Robot` / `G2Camera` / `G2TF` / `G2Slam` 各自调用
-  `gdk_init()` 和 `gdk_release()`，同一进程同时实例化两个类时会出现重复初始化
-  或某个对象析构时误释放全局 GDK 会话的问题。
-- 使用 `GDKHandle` 后，同进程内所有模块共享同一个 GDK 会话，支持 `with` 上下文管理，
-  并在进程正常退出时由 `atexit` 统一释放。
+- 同进程内的 `G2Robot` / `G2Camera` / `G2TF` / `G2Slam` 等所有模块通过 `GDKHandle`
+  共享同一个 GDK 会话，支持 `with` 上下文管理，并在进程正常退出时由 `atexit` 统一释放。
 """
 
 from __future__ import annotations

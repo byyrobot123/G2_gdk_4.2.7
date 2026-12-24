@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""G2 相机接口二次封装（适配 Agibot GDK 4.2.7）。
+"""G2 相机接口二次封装。
 
-升级亮点（对比 GDK 2.x）：
+功能概览：
 1. 接入进程级 `GDKHandle`，支持与 `G2Robot` / `G2TF` / `G2Slam` 等同进程共存，支持 `with` 上下文管理。
-2. 补全 GDK 4.2.7 全部 29 路 `CameraType`（新增机身环视鱼眼、头部前鱼眼、底盘前双目、手部双目）。
-3. 新增 `get_image_shape()`、`get_image_latency()`、`get_rgbd_pair()` 便捷方法。
-4. 修复保存纯文件名时 `os.makedirs("")` 报错的问题，并修正深度图数据类型说明（G2 默认 `uint16`，单位通常为 mm）。
+2. 涵盖全部 29 路 `CameraType`（头部 RGB-D/双目/鱼眼、机身环视鱼眼、底盘双目、双手 RGB-D/双目）。
+3. 提供 `get_image_shape()`、`get_image_latency()`、`get_rgbd_pair()`、内参查询与深度伪彩预览工具。
 """
 
 from __future__ import annotations
@@ -27,7 +26,7 @@ except ImportError:
 class G2Camera:
     """Agibot GDK 4.2.7 相机二次封装类。"""
 
-    # GDK 4.2.7 全部相机名称 -> CameraType 枚举映射（保留 2.x 所有命名）
+    # 全部 29 路相机名称 -> CameraType 枚举映射
     CAMERA_MAP: Dict[str, agibot_gdk.CameraType] = {
         # 头部相机
         "head_color": agibot_gdk.CameraType.kHeadColor,
@@ -38,11 +37,11 @@ class G2Camera:
         "head_back_fisheye": agibot_gdk.CameraType.kHeadBackFisheye,
         "head_left_fisheye": agibot_gdk.CameraType.kHeadLeftFisheye,
         "head_right_fisheye": agibot_gdk.CameraType.kHeadRightFisheye,
-        # 机身环视鱼眼（GDK 4.x 新增）
+        # 机身环视鱼眼
         "body_back_fisheye": agibot_gdk.CameraType.kBodyBackFisheye,
         "body_left_fisheye": agibot_gdk.CameraType.kBodyLeftFisheye,
         "body_right_fisheye": agibot_gdk.CameraType.kBodyRightFisheye,
-        # 底盘双目（GDK 4.x 新增）
+        # 底盘双目
         "chassis_front_stereo_left": agibot_gdk.CameraType.kChassisFrontStereoLeft,
         "chassis_front_stereo_right": agibot_gdk.CameraType.kChassisFrontStereoRight,
         # 左手相机（含双目）
@@ -269,7 +268,7 @@ class G2Camera:
         )
         return color, depth, color_ts, depth_ts
 
-    # ===================== 2. 参数与诊断接口（含 GDK 4.2.7 新增） =====================
+    # ===================== 2. 参数与诊断接口 =====================
 
     def get_camera_intrinsic(self, cam_name: str, high_res: bool = False) -> Optional[dict]:
         """获取指定相机内参及畸变系数（适配 GDK 4.2.7 `CameraIntrinsic`）。
@@ -324,13 +323,13 @@ class G2Camera:
         return float(self._camera.get_image_fps(self._get_camera_enum(cam_name)))
 
     def get_image_shape(self, cam_name: str) -> Tuple[int, int]:
-        """[GDK 4.2.7 新增] 获取指定相机图像分辨率 `(height, width)` 或 SDK 返回的 `(w, h)` 元组。"""
+        """获取指定相机图像分辨率 `(height, width)` 或 SDK 返回的 `(w, h)` 元组。"""
         self._check_alive()
         shape = self._camera.get_image_shape(self._get_camera_enum(cam_name))
         return (int(shape[0]), int(shape[1]))
 
     def get_image_latency(self, cam_name: str, window_seconds: float = 5.0) -> dict:
-        """[GDK 4.2.7 新增] 获取指定相机传输延迟统计（ms）。"""
+        """获取指定相机传输延迟统计（ms）。"""
         self._check_alive()
         stats = self._camera.get_image_latency(
             self._get_camera_enum(cam_name), float(window_seconds)
@@ -353,7 +352,7 @@ class G2Camera:
 
     @staticmethod
     def save_color_image(img: np.ndarray, save_path: str) -> bool:
-        """保存彩色图像到本地（自动创建父目录，兼容纯文件名）。"""
+        """保存彩色图像到本地（自动创建父目录，支持纯文件名）。"""
         if img is None:
             return False
         G2Camera._ensure_parent_dir(save_path)

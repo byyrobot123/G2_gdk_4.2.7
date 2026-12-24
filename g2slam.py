@@ -1,14 +1,11 @@
 #!/usr/bin/env python3
-"""G2 导航 / SLAM / 底盘运动控制二次封装（适配 Agibot GDK 4.2.7）。
+"""G2 导航 / SLAM / 底盘运动控制二次封装。
 
-升级亮点（对比 GDK 2.x）：
+功能概览：
 1. 接入进程级 `GDKHandle`，与 `G2Robot` / `G2Camera` / `G2TF` 同进程安全共存，支持 `with` 上下文管理。
-2. 保留原有全部接口：`get_maps()`、`get_pose()`、`navigate()`、`cancel_navigation()`、`get_task_state()`。
-3. 补全 GDK 4.2.7 `Slam` / `Pnc` / `Map` 新能力：
-   - 地图管理：`switch_map()`、`get_map()`、`remove_map()`、`query_guide_point_hd()`
-   - SLAM 建图与高精度定位：`get_slam_state()`、`get_odom_info()`、`get_pose_hd()`、`check_arrived_hd()`、`start_mapping()`、`stop_mapping()`、`cancel_mapping()`
-   - 多模式导航：`normal_navi` / `high_precision_navi` / `omni_navi` / `relative_move`、`pause_navigation()`、`resume_navigation()`
-   - 底盘速度控制：`request_chassis_control()`、`move_chassis(vx, vy, wz)`、`stop_chassis()`
+2. 地图管理：`get_maps()`、`get_map()`、`switch_map()`、`remove_map()`、`query_guide_point_hd()`。
+3. SLAM 建图与定位：`get_slam_state()`、`get_pose()`、`get_pose_hd()`、`get_odom_info()`、`check_arrived_hd()`、`start_mapping()`、`stop_mapping()`、`cancel_mapping()`。
+4. 多模式导航与底盘速度控制：`navigate()`（`normal` / `high_precision` / `omni` / `relative`）、`pause_navigation()`、`resume_navigation()`、`cancel_navigation()`、`get_task_state()`、`request_chassis_control()`、`move_chassis()`、`stop_chassis()`。
 """
 
 from __future__ import annotations
@@ -94,22 +91,22 @@ class G2Slam:
         return {"all_maps": all_maps, "current_map": current_map}
 
     def get_map(self, map_id: int):
-        """[GDK 4.2.7] 获取指定地图 ID 的详细信息（`MapInfo`）。"""
+        """获取指定地图 ID 的详细信息（`MapInfo`）。"""
         self._check_alive()
         return self._map.get_map(int(map_id))
 
     def switch_map(self, map_id: int) -> None:
-        """[GDK 4.2.7] 切换当前使用地图。"""
+        """切换当前使用地图。"""
         self._check_alive()
         self._map.switch_map(int(map_id))
 
     def remove_map(self, map_id: int) -> None:
-        """[GDK 4.2.7] 删除指定地图。"""
+        """删除指定地图。"""
         self._check_alive()
         self._map.remove_map(int(map_id))
 
     def query_guide_point_hd(self, point_id: int, point_type: int = 0):
-        """[GDK 4.2.7] 查询高精地图中的引导点位。"""
+        """查询高精地图中的引导点位。"""
         self._check_alive()
         return self._map.query_guide_point_hd(int(point_id), int(point_type))
 
@@ -121,7 +118,7 @@ class G2Slam:
         return int(self._slam.get_slam_state())
 
     def get_pose(self) -> Dict[str, object]:
-        """获取机器人当前 2D/3D 位姿（兼容 2.x 返回格式）。"""
+        """获取机器人当前 2D/3D 位姿。"""
         self._check_alive()
         pose = self._slam.get_curr_pose()
         p, q = pose.position, pose.orientation
@@ -136,7 +133,7 @@ class G2Slam:
         }
 
     def get_pose_hd(self) -> Dict[str, object]:
-        """[GDK 4.2.7] 获取高精定位位姿。"""
+        """获取高精定位位姿。"""
         self._check_alive()
         pose = self._slam.get_curr_pose_hd()
         p, q = pose.position, pose.orientation
@@ -151,7 +148,7 @@ class G2Slam:
         }
 
     def get_odom_info(self, source: str = "slam") -> Dict[str, object]:
-        """[GDK 4.2.7] 获取里程计与定位质量信息（`source`: `'slam'` / `'hd_slam'` / `'dr'`）。"""
+        """获取里程计与定位质量信息（`source`: `'slam'` / `'hd_slam'` / `'dr'`）。"""
         self._check_alive()
         if source not in self.ODOM_SOURCE_MAP:
             raise ValueError(f"不支持的 source='{source}'，可选: {list(self.ODOM_SOURCE_MAP.keys())}")
@@ -182,7 +179,7 @@ class G2Slam:
         max_distance: float = 0.1,
         max_angle_deg: float = 5.0,
     ) -> bool:
-        """[GDK 4.2.7] 检查高精定位下是否到达目标点。"""
+        """检查高精定位下是否到达目标点。"""
         self._check_alive()
         pose = agibot_gdk.Pose()
         pose.position.x = float(x)
@@ -242,7 +239,7 @@ class G2Slam:
                 - `'relative'`: 相对机器人当前位姿移动（`relative_move`）
                 - `'high_precision'`: 高精度导航（`high_precision_navi`）
                 - `'omni'`: 全向移动导航（`omni_navi`）
-            wait: 是否阻塞等待任务结束（默认 False，保持 2.x 非阻塞习惯）。
+            wait: 是否阻塞等待任务结束（默认 False，非阻塞返回）。
             timeout_sec: `wait=True` 时的最长等待时间。
         """
         self._check_alive()
@@ -274,7 +271,7 @@ class G2Slam:
         return False
 
     def pause_navigation(self, task_id: Optional[int] = None) -> bool:
-        """[GDK 4.2.7] 暂停当前导航任务。"""
+        """暂停当前导航任务。"""
         self._check_alive()
         tid = int(self._pnc.get_task_state().id) if task_id is None else int(task_id)
         if tid <= 0:
@@ -283,7 +280,7 @@ class G2Slam:
         return True
 
     def resume_navigation(self, task_id: Optional[int] = None) -> bool:
-        """[GDK 4.2.7] 恢复已暂停的导航任务。"""
+        """恢复已暂停的导航任务。"""
         self._check_alive()
         tid = int(self._pnc.get_task_state().id) if task_id is None else int(task_id)
         if tid <= 0:
@@ -300,7 +297,7 @@ class G2Slam:
         self._pnc.cancel_task(tid)
         return True
 
-    # ===================== 4. 底盘速度直控（GDK 4.2.7） =====================
+    # ===================== 4. 底盘速度直控 =====================
 
     def request_chassis_control(self, control_mode: int = 0) -> None:
         """请求底盘控制权（`control_mode`: 0=阿克曼, 1=蟹行/全向）。"""

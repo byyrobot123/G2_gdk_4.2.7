@@ -5,7 +5,7 @@
 - 语音播报：`play_tts()`、`play_audio()`、`stop_audio_play()`、`play_video()`
 - 语音参数：`set_language()`、`set_volume()`、`set_wakeup_switch()`、`set_audio_switch()`、`set_display_switch()`
 - 状态与识别：`get_func_status()`、`get_tts_status()`、`get_audio_state()`、`get_asr_text()`、`register_callback()`
-- 机身灯带控制（GDK 4.2.7）：`init_led_strip_control()`、`set_led_strip()`、`release_led_strip_control()`
+- 机身灯带控制：`init_led_strip_control()`、`set_led_strip()`、`release_led_strip_control()`
 """
 
 from __future__ import annotations

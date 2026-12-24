@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""G2 传感器封装：IMU、激光雷达（Lidar）与超声波雷达（UltrasonicRadar）（Agibot GDK 4.2.7）。
+"""G2 传感器封装：IMU、激光雷达（Lidar）与超声波雷达（UltrasonicRadar）。
 
 说明：
-- 原 2.x 目录中缺少 IMU、Lidar、UltrasonicRadar 的封装；本文件将三类传感器统一整理，
-  均接入进程级 `GDKHandle`，可与 `G2Robot`/`G2Camera`/`G2TF`/`G2Slam` 同进程共存。
+- 统一封装三类传感器，接入进程级 `GDKHandle`，可与 `G2Robot` / `G2Camera` / `G2TF` / `G2Slam` 同进程共存。
 """
 
 from __future__ import annotations

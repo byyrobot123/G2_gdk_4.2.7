@@ -31,7 +31,7 @@ def quat_to_yaw_deg(qx: float, qy: float, qz: float, qw: float) -> float:
 
 
 def read_hand_positions(robot: G2Robot) -> Dict[str, List[float]]:
-    """读取左右末端（灵巧手/夹爪）关节位置（兼容 GDK 4.2.5 的 `position` 与 4.2.7 的 `motor_position`）。"""
+    """读取左右末端（灵巧手/夹爪）关节位置。"""
     detail = robot.get_hand_joint_state(side="detail")
     result: Dict[str, List[float]] = {}
     for side, key in (("left", "left_end_state"), ("right", "right_end_state")):

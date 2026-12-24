@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""G2 TF 坐标变换接口二次封装（适配 Agibot GDK 4.2.7）。
+"""G2 TF 坐标变换接口二次封装。
 
-升级亮点（对比 GDK 2.x）：
+功能概览：
 1. 接入进程级 `GDKHandle`，支持与 `G2Robot` / `G2Camera` 等同进程共存，支持 `with` 上下文管理。
-2. 补全 GDK 4.2.7 新增外参枚举：`head_depth_to_head_color_high`、`scanner_to_base_link`（共 19 项）。
-3. `_tf_combine` 改用纯 NumPy 四元数运算（不再强依赖 `scipy`），并新增 `tf_to_matrix()`、`transform_point()`、`invert_tf()` 常用几何工具。
+2. 涵盖全部 19 项传感器静态外参查询与动态 TF 树查询。
+3. 基于纯 NumPy 实现四元数复合变换，提供 `tf_to_matrix()`、`transform_point()`、`invert_tf()` 常用几何工具。
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ except ImportError:
 class G2TF:
     """Agibot GDK 4.2.7 坐标系变换二次封装类。"""
 
-    # GDK 4.2.7 全部 19 项传感器静态外参名称映射
+    # 全部 19 项传感器静态外参名称映射
     SENSOR_EXTRINSIC_MAP: Dict[str, agibot_gdk.SensorExtrinsicType] = {
         "head_rgbd_to_head_link3": agibot_gdk.SensorExtrinsicType.kHeadRGBDToHeadLink3,
         "head_depth_to_head_color": agibot_gdk.SensorExtrinsicType.kHeadDepthToHeadColor,
